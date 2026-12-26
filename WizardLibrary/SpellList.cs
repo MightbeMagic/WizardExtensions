@@ -14,6 +14,8 @@ namespace WizardLibrary
         public string filePath;
         public string mod;
         public List<NPC>? characters;
+        public List<Measurements>? SizeCheck;
+        public Theme theme;
 
         public override string ToString()
         {
@@ -46,6 +48,15 @@ namespace WizardLibrary
                     }
                 }
             }
+
+            if (!SizeCheck.IsNull() && SizeCheck.Count > 0)
+            {
+                foreach (var item in SizeCheck)
+                {
+                    var size = Helpers.CalculateValueForClientSize(item);
+                    result += $"\n{item.bust}, {item.waist}, {item.hips} = {size.bust}, {size.waist}, {size.hips}";
+                }
+            }
             
 
             return result;
@@ -70,6 +81,17 @@ namespace WizardLibrary
         public string id;
         public string name;
         public Dictionary<string, string> expressions;
+    }
 
+    public class Theme
+    {
+        public string? NightBackground;
+        public string? MainBackground;
+        public string? FabricCloset;
+        public string? CuttingTable;
+        public string? SewingTable;
+        public string? Sketchbook;
+        public string? Bell;
+        public string? Mannequin;
     }
 }

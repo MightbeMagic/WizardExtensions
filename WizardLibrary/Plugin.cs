@@ -11,20 +11,24 @@ using System.Linq;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
+using UnityEngine.Windows;
 using Yarn;
 using Yarn.Unity;
 using static Unity.IO.LowLevel.Unsafe.AsyncReadManagerMetrics;
 
 namespace WizardLibrary
 {
-    [BepInPlugin("ambrosia.wizardlibrary", "Wizard Library", "0.3.0")]
+    [BepInPlugin("ambrosia.wizardlibrary", "Wizard Library", "0.4.0")]
     [BepInDependency("yuu.dressmaker.mods")]
     public class Plugin : BaseUnityPlugin
     {
         private static ModContext mod;
+        private string cycleThemeId = "ambrosia.cycletheme";
 
         private DialogueRunner yarn;
-        private Image NightBackground;
+        public BackgroundManager backgroundManager;
+
+
         private Image CharacterPortrait;
         private TextMeshProUGUI CharacterName;
         public string Folder;
@@ -41,11 +45,14 @@ namespace WizardLibrary
 
         private void Awake()
         {
+            backgroundManager = new BackgroundManager(Logger, this);
             mod = ModLoaderApi.Register(this, new ModInfo { Author = "AmbrosiaFae", Name = "Wizard Library" });
+
+            mod.Track(ModKeybindApi.Register(mod.Id, cycleThemeId, "Cycle Shop Theme", KeyCode.Alpha6));
 
             Folder = Path.GetDirectoryName(Info.Location);
             var file = new FileInfo(Folder);
-
+            
             var findFolder = file.Directory;
             do
             {
@@ -63,6 +70,18 @@ namespace WizardLibrary
             Spells = new List<SpellList>();
 
         }
+        float delay = 0.3f;
+        float delayTimer = 0f;
+        private void Update()
+        {
+            delayTimer -= Time.deltaTime;
+            if (ModKeybindApi.WasPressed(mod.Id + "." + cycleThemeId) && delayTimer <= 0f)
+            {
+                Logger.LogInfo("cycled");
+                delayTimer = delay;
+                CyclePortal();
+            }
+        }
 
         private void LoadSpells()
         {
@@ -78,6 +97,11 @@ namespace WizardLibrary
                 {
                     SpellList? spell = JsonConvert.DeserializeObject<SpellList>(stream);
                     spell.filePath = item.Directory.FullName;
+
+                    if (spell.theme != null)
+                    {
+                        backgroundManager.RegisterTheme(spell.mod);
+                    }
                     Logger.LogInfo($"spell list for {spell.mod} loaded\n" + spell);
                     Logger.LogInfo(spell.filePath);
                     Spells.Add(spell);
@@ -91,13 +115,13 @@ namespace WizardLibrary
 
         public void InitLibrary()
         {
-            NightBackground = Resources.FindObjectsOfTypeAll<Image>().FirstOrDefault(x => x.name == "BackgroundNight");
+            backgroundManager.InitBackgroundManager();
             var character = Resources.FindObjectsOfTypeAll<GameObject>().FirstOrDefault(x => x.name == "Character");
             CharacterPortrait = character.GetChildObjects().First(x => x.name == "Sprite").GetComponent<Image>();
             CharacterName = character.GetChildObjects().First(x => x.name == "Name").GetComponent<TextMeshProUGUI>();
             yarn = Resources.FindObjectsOfTypeAll<DialogueRunner>().FirstOrDefault();
-            yarn.AddCommandHandler("CastNight", ChangeToNight);
-            yarn.AddCommandHandler("CastDay", ChangeToDay);
+            yarn.AddCommandHandler("CastNight", backgroundManager.ChangeToNight);
+            yarn.AddCommandHandler("CastDay", backgroundManager.ChangeToDay);
             yarn.AddCommandHandler<string, string, string>("Summon", SummonNpc);
             yarn.AddCommandHandler<string, string>("SummonFamiliar", SummonVanillaClient);
             yarn.AddCommandHandler<string, string>("CallForth", CallForthName);
@@ -114,7 +138,20 @@ namespace WizardLibrary
             LoadSpells();
             //yarn.AddCommandHandler<string, string>("SetSongFromFile", SetSongFromFile);
             //yarn.AddCommandHandler("ReturnToDefaultSoundtrack", ReturnToDefaultSoundtrack);
+            
             Logger.LogInfo("Wizard Library set up complete.");
+        }
+
+        public void CyclePortal()
+        {
+            backgroundManager.index++;
+            if (backgroundManager.index >= backgroundManager.Themes.Count) backgroundManager.index = 0;
+            backgroundManager.SetTheme(backgroundManager.Themes[backgroundManager.index]);
+        }
+
+        public void Teleport(string modName)
+        {
+            backgroundManager.SetTheme(modName);
         }
 
         public bool ScryFlag(string modName, string flag)
@@ -140,17 +177,6 @@ namespace WizardLibrary
         public void TransmuteCounter(string modName, string counter, int value)
         {
             mod.SaveData.Write($"{modName}.{counter}", value);
-        }
-
-        public void ChangeToNight()
-        {
-            
-            NightBackground.color = Color.white.WithAlpha(1f);
-        }
-
-        public void ChangeToDay()
-        {
-            NightBackground.color = Color.white.WithAlpha(0f);
         }
 
         public void SummonNpc(string modname, string npcName, string expression)
